@@ -52,3 +52,7 @@ CREATE TABLE digest_deliveries(job_id TEXT NOT NULL REFERENCES digest_jobs(id),s
 
 -- Remove tasks from all active views without destroying their history.
 ALTER TABLE tasks ADD COLUMN deleted_at INTEGER;
+
+-- Revocable, hashed bearer links. A link grants only its assignee's status/priority view.
+CREATE TABLE task_share_links(id TEXT PRIMARY KEY,person TEXT NOT NULL CHECK(person='Ms. Tay'),created_by TEXT NOT NULL,created_at INTEGER NOT NULL,revoked_at INTEGER);
+CREATE UNIQUE INDEX one_active_task_share ON task_share_links(person) WHERE revoked_at IS NULL;

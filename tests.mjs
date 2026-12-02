@@ -254,3 +254,58 @@ test('inline status, priority and reassignment updates appear in the correct per
  assert.equal((await f.request('/api/tasks/'+id,'PATCH',{version:4,progress:'blocked'})).status,400);
  assert.equal((await f.request('/api/tasks/'+id,'PATCH',{version:4,progress:'completed'})).status,200);await f.drain();assert.equal(f.db.prepare('SELECT status FROM tasks WHERE id=?').get(id).status,'done');f.db.close();
 });
+
+test('shared links expose only the assignee task projection and never grant full account access',async()=>{
+ const f=await fixture();await f.login();
+ const {id:tay}=await (await f.request('/api/tasks','POST',{...sample(),assignee:'Ms. Tay'})).json();await f.drain();
+ await f.request('/api/tasks/'+tay+'/comments','POST',{body:'Private internal context'});
+ await f.request('/api/tasks','POST',sample());await f.drain();
+ const created=await f.request('/api/share-links','POST',{});assert.equal(created.status,201);
+ const {url}=await created.json(),token=new URL(url).hash.slice(1),headers={authorization:'Bearer '+token,cookie:''};
+ assert.match(token,/^[A-Za-z0-9_-]{43}$/);assert.notEqual(f.db.prepare('SELECT id FROM task_share_links').get().id,token);
+ const response=await f.request('/api/shared-tasks','GET',null,{headers}),list=await response.json();assert.equal(response.status,200);assert.equal(list.tasks.length,1);assert.equal(list.tasks[0].id,tay);
+ assert.deepEqual(Object.keys(list.tasks[0]).sort(),['id','company','description','due_date','status','progress','priority','version'].sort());
+ assert.equal(response.headers.get('cache-control'),'no-store');assert.match(response.headers.get('x-robots-tag'),/noindex/);
+ assert.equal((await f.request('/api/state','GET',null,{headers})).status,401);
+ assert.equal((await f.request('/api/tasks/'+tay,'GET',null,{headers})).status,401);
+ assert.equal((await f.request('/api/tasks/'+tay,'PATCH',{version:1,assignee:'TJ'},{headers})).status,401);
+ assert.equal((await f.request('/api/shared-tasks','GET',null,{headers:{cookie:''}})).status,401);
+ await f.login('Ms. Tay');assert.equal((await f.request('/api/share-links','POST',{})).status,403);
+ await f.request('/api/tasks','POST',{...sample(),assignee:'Felicia'});await f.drain();
+ assert.equal((await (await f.request('/api/shared-tasks','GET',null,{headers})).json()).tasks.length,1);
+ const shell=await f.request('/shared.html');assert.equal(shell.headers.get('cache-control'),'no-store');assert(!(await shell.text()).includes(token));f.db.close();
+});
+test('shared dropdown updates preserve reminders and history while rejecting every other mutation',async()=>{
+ const f=await fixture();await f.login();const {id}=await (await f.request('/api/tasks','POST',{...sample(),assignee:'Ms. Tay'})).json();await f.drain();
+ const {id:other}=await (await f.request('/api/tasks','POST',sample())).json();await f.drain();
+ const {url}=await (await f.request('/api/share-links','POST',{})).json(),headers={authorization:'Bearer '+new URL(url).hash.slice(1),cookie:''};
+ for(const forbidden of [{assignee:'TJ'},{description:'Changed'},{due_date:'2027-01-01'},{company:'xpress'},{recurrence:'daily'},{status:'done'},{blocked_reason:'forged'}])assert.equal((await f.request('/api/shared-tasks/'+id,'PATCH',{version:1,...forbidden},{headers})).status,400);
+ assert.equal((await f.request('/api/shared-tasks/'+other,'PATCH',{version:1,priority:'urgent'},{headers})).status,404);
+ assert.equal((await f.request('/api/shared-tasks/'+id,'DELETE',{version:1},{headers})).status,404);
+ assert.equal((await f.request('/api/shared-tasks/'+id,'PATCH',{version:1,priority:'urgent'},{headers,noOrigin:true})).status,403);
+ for(const [version,change] of [[1,{priority:'high'}],[2,{progress:'blocked'}],[3,{progress:'completed'}]]){assert.equal((await f.request('/api/shared-tasks/'+id,'PATCH',{version,...change},{headers})).status,200);await f.drain();}
+ assert.equal(f.db.prepare('SELECT status FROM tasks WHERE id=?').get(id).status,'done');
+ assert.equal(f.db.prepare("SELECT COUNT(*) n FROM jobs WHERE task_id=? AND state='pending'").get(id).n,0);
+ assert.equal(f.db.prepare("SELECT COUNT(*) n FROM activity WHERE task_id=? AND actor='Shared link · Ms. Tay'").get(id).n,3);
+ assert.equal((await f.request('/api/shared-tasks/'+id,'PATCH',{version:1,priority:'urgent'},{headers})).status,409);
+ assert.equal((await f.request('/api/shared-tasks/'+id,'PATCH',{version:4,progress:'not_started'},{headers})).status,200);await f.drain();
+ assert(f.db.prepare("SELECT COUNT(*) n FROM jobs WHERE task_id=? AND state='pending'").get(id).n>0);
+ await f.request('/api/tasks/'+id,'PATCH',{version:5,assignee:'TJ'});await f.drain();
+ assert.equal((await f.request('/api/shared-tasks/'+id,'PATCH',{version:6,priority:'normal'},{headers})).status,404);
+ assert.equal((await (await f.request('/api/shared-tasks','GET',null,{headers})).json()).tasks.length,0);f.db.close();
+});
+test('share replacement and revocation immediately invalidate old links, including an in-flight mutation',async()=>{
+ const f=await fixture();await f.login();const {id}=await (await f.request('/api/tasks','POST',{...sample(),assignee:'Ms. Tay'})).json();await f.drain();
+ const make=async()=>new URL((await (await f.request('/api/share-links','POST',{})).json()).url).hash.slice(1);
+ const old=await make(),current=await make();assert.notEqual(old,current);
+ assert.equal((await f.request('/api/shared-tasks','GET',null,{headers:{authorization:'Bearer '+old,cookie:''}})).status,401);
+ const headers={authorization:'Bearer '+current,cookie:''},batch=f.env.DB.batch;
+ f.env.DB.batch=async stmts=>{if(stmts.some(s=>s.sql.startsWith('UPDATE tasks SET company=')))f.db.prepare('UPDATE task_share_links SET revoked_at=1').run();return batch(stmts);};
+ assert.equal((await f.request('/api/shared-tasks/'+id,'PATCH',{version:1,priority:'urgent'},{headers})).status,409);
+ assert.equal(f.db.prepare('SELECT priority FROM tasks WHERE id=?').get(id).priority,'normal');
+ assert.equal(f.db.prepare("SELECT COUNT(*) n FROM activity WHERE event='updated'").get().n,0);
+ f.env.DB.batch=batch;
+ const newest=await make();assert.equal((await f.request('/api/share-links','DELETE',{})).status,200);
+ assert.equal((await f.request('/api/shared-tasks','GET',null,{headers:{authorization:'Bearer '+newest,cookie:''}})).status,401);
+ assert.equal((await (await f.request('/api/share-links')).json()).active,false);f.db.close();
+});

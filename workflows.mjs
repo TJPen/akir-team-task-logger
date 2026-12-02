@@ -17,8 +17,8 @@ export async function createTask(env,b,user,now,jobStatements){
  if(t.series_id)statements.push(env.DB.prepare('INSERT INTO recurring_series(id,cadence,anchor_day,template,current_task_id,next_due_date) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM tasks WHERE id=?)').bind(t.series_id,cadence,Number(t.due_date.slice(8)),template(t,items),t.id,nextDate(t.due_date,cadence),t.id),env.DB.prepare('UPDATE tasks SET occurrence_date=? WHERE id=?').bind(t.due_date,t.id));
  const out=await env.DB.batch(statements);if(!out[0].meta.changes)fail('The workspace has reached its 2,000-task limit.',409);return t;
 }
-export async function patchTask(env,id,b,user,now,jobStatements){
- const old=await accessibleTask(env,id,user);if(!Number.isInteger(b.version)||old.version!==b.version)fail('Someone changed this task. Refresh and try again.',409);
+export async function patchTask(env,id,b,user,now,jobStatements,share=null){
+ const old=await accessibleTask(env,id,user);if(share&&old.assignee!==user.name)fail('Task not found.',404);if(!Number.isInteger(b.version)||old.version!==b.version)fail('Someone changed this task. Refresh and try again.',409);
  const t={...old,...validateTask({...old,...b}),...validateExtra(b,old),version:old.version+1,mutation_id:uid()};
  const series=old.series_id?await env.DB.prepare('SELECT * FROM recurring_series WHERE id=?').bind(old.series_id).first():null;
  const cadence=validateCadence(b.recurrence??(series?.active?series.cadence:'none'));
@@ -28,7 +28,9 @@ export async function patchTask(env,id,b,user,now,jobStatements){
  const changed=[];for(const field of ['company','assignee','due_date','description','priority','progress','blocked_reason'])if(t[field]!==old[field]){const label={company:'Company',assignee:'Assignee',due_date:'Due date',description:'Description',priority:'Priority',progress:'Progress',blocked_reason:'Blocked reason'}[field];const value=v=>field==='company'?COMPANIES[v]:field==='progress'?PROGRESS[v]:v;changed.push(`${label}: ${value(old[field])||'—'} → ${value(t[field])||'—'}`);}
  if(cadence!==(series?.active?series.cadence:'none'))changed.push(`Repeat: ${cadence}`);
  if(!changed.length)return old;
- const statements=[env.DB.prepare(`UPDATE tasks SET company=?,assignee=?,due_date=?,description=?,status=?,priority=?,progress=?,blocked_reason=?,series_id=?,version=version+1,updated_at=?,mutation_id=? WHERE id=? AND version=? AND ${ACCESS}`).bind(t.company,t.assignee,t.due_date,t.description,t.status,t.priority,t.progress,t.blocked_reason,t.series_id,now,t.mutation_id,id,old.version,user.name,user.name,user.name),eventStmt(env,t,user.name,'updated',changed.join('\n'),now,t.mutation_id),env.DB.prepare("UPDATE jobs SET state='cancelled' WHERE task_id=? AND version=? AND state='pending' AND EXISTS(SELECT 1 FROM tasks WHERE id=? AND mutation_id=?)").bind(id,old.version,id,t.mutation_id)];
+ const shareGate=share?' AND assignee=? AND EXISTS(SELECT 1 FROM task_share_links WHERE id=? AND person=? AND revoked_at IS NULL)':'';
+ const shareArgs=share?[user.name,share.id,user.name]:[];
+ const statements=[env.DB.prepare(`UPDATE tasks SET company=?,assignee=?,due_date=?,description=?,status=?,priority=?,progress=?,blocked_reason=?,series_id=?,version=version+1,updated_at=?,mutation_id=? WHERE id=? AND version=? AND ${ACCESS}${shareGate}`).bind(t.company,t.assignee,t.due_date,t.description,t.status,t.priority,t.progress,t.blocked_reason,t.series_id,now,t.mutation_id,id,old.version,user.name,user.name,user.name,...shareArgs),eventStmt(env,t,share?'Shared link · '+user.name:user.name,'updated',changed.join('\n'),now,t.mutation_id),env.DB.prepare("UPDATE jobs SET state='cancelled' WHERE task_id=? AND version=? AND state='pending' AND EXISTS(SELECT 1 FROM tasks WHERE id=? AND mutation_id=?)").bind(id,old.version,id,t.mutation_id)];
  const notify=['company','assignee','due_date','description','priority'].some(k=>old[k]!==t[k])||old.status==='done';
  if(t.status==='open')statements.push(...jobStatements(env,t,notify?(old.assignee!==t.assignee?'assigned':'updated'):'silent',now));
  if(current||startSeries){

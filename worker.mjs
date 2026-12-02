@@ -2,6 +2,7 @@ import {ASSETS} from './assets.mjs';
 import {bytes,b64,unb64,validEndpoint,sendPush} from './push.mjs';
 import {PEOPLE,COMPANIES,DAY,fail,centralDate,morning,validateTask} from './domain.mjs';
 import {workflowRoute,processRecurrences,processDigests} from './workflows.mjs';
+import {sharedRoute,manageShare} from './sharing.mjs';
 export {centralDate,morning,validateTask} from './domain.mjs';
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers});
 async function hash(s){return b64(await crypto.subtle.digest('SHA-256',bytes(s)));}
@@ -64,7 +65,9 @@ async function route(req,env,ctx){
  const token=b64(crypto.getRandomValues(new Uint8Array(32)));await env.DB.prepare('INSERT INTO sessions(id,expires_at,person) VALUES(?,?,?)').bind(await hash(token),now+30*DAY,person).run();
  return json({ok:true},200,{'Set-Cookie':`team_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000`});
  }
+ if(path==='/api/shared-tasks'||path.startsWith('/api/shared-tasks/'))return sharedRoute(req,env,ctx,{body,jobStatements,processJobs},now);
  const user=await session(req,env);if(!user)fail('Sign in with your password.',401);
+ if(path==='/api/share-links')return manageShare(req,env,user,body,now);
  if(path==='/api/logout'&&req.method==='POST'){const b=await body(req);await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE id=?').bind(await hash(cookie(req))),env.DB.prepare('DELETE FROM subscriptions WHERE id=? AND person=?').bind(await hash(typeof b.endpoint==='string'?b.endpoint:''),user.name)]);return json({ok:true},200,{'Set-Cookie':'team_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'});}
  if(path==='/api/state'&&req.method==='GET'){
  const view=url.searchParams.get('view')||'default';
@@ -106,7 +109,8 @@ export default {
  let response;try{response=await route(req,env,ctx);}catch(e){if(!e.status)console.error(JSON.stringify({event:'request_error',path:new URL(req.url).pathname,message:e.message}));response=json({error:e.status?e.message:'Something went wrong. Please try again.'},e.status||500);}
  const h=new Headers(response.headers);h.set('X-Content-Type-Options','nosniff');h.set('Referrer-Policy','no-referrer');h.set('X-Frame-Options','DENY');h.set('Strict-Transport-Security','max-age=31536000');
  if(!h.has('Content-Security-Policy'))h.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
- if(new URL(req.url).pathname.startsWith('/api/'))h.set('Cache-Control','no-store');
+ if(new URL(req.url).pathname.startsWith('/api/')||new URL(req.url).pathname==='/shared.html')h.set('Cache-Control','no-store');
+ h.set('X-Robots-Tag','noindex, nofollow, noarchive');
  return new Response(response.body,{status:response.status,headers:h});
  },
  async scheduled(event,env){await processRecurrences(env,jobStatements,event.scheduledTime);await processJobs(env,event.scheduledTime,1);await processDigests(env,event.scheduledTime);}

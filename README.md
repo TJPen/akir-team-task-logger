@@ -62,7 +62,7 @@ Tests cover dates and daylight saving transitions, validation, authentication, C
 
 Worker name: `akir-team-task-logger`. D1 database name: `akir-xpress-team-tasks`.
 
-The initial build was deployed through the Cloudflare connector using its authenticated API. `deployment.json` is the non-secret upload metadata. Use the database ID from the intended Cloudflare account, apply `schema.sql` **once to a new empty database**, build, and upload `worker.mjs`, `push.mjs`, `domain.mjs`, `workflows.mjs`, and `assets.mjs` as ES modules. Enable the Worker’s workers.dev subdomain and configure a `*/5 * * * *` Cron Trigger. The scheduled handler must remain enabled for reminders while the app is closed.
+The initial build was deployed through the Cloudflare connector using its authenticated API. `deployment.json` is the non-secret upload metadata. Use the database ID from the intended Cloudflare account, apply `schema.sql` **once to a new empty database**, build, and upload `worker.mjs`, `push.mjs`, `domain.mjs`, `workflows.mjs`, `sharing.mjs`, and `assets.mjs` as ES modules. Enable the Worker’s workers.dev subdomain and configure a `*/5 * * * *` Cron Trigger. The scheduled handler must remain enabled for reminders while the app is closed.
 
 Required bindings:
 
@@ -109,3 +109,11 @@ Apply `migrations/004_task_deletion.sql` once before deploying the five Worker m
 The board puts status, priority, and assignee dropdowns directly on each task, with larger labels and responsive phone controls. Clicking a task opens its comments, files, checklist, and history. Assigned to me clears company, search, and other filters and opens the signed-in person's active task list.
 
 Delete requires confirmation and the current task version. Admins, the current assignee, and the creator can delete accessible tasks. Deletion retains internal records and history, hides the task and its files from all app views, and cancels pending reminders. Deleting the latest occurrence stops future repeats; deleting an older occurrence leaves its series running. There is no in-app restore control.
+
+## Upgrade from 2.1 to 2.2
+
+Apply `migrations/005_task_share_links.sql` once, build, and upload all six runtime modules including `sharing.mjs`. Preserve existing bindings, authentication and VAPID secrets, and cron.
+
+TJ can create, replace, or revoke a shared link for Ms. Tay using **Share Ms. Tay’s tasks** on the main board. It requires no account password; possession of the link grants access. The URL fragment contains 32 cryptographically random bytes; D1 stores only the SHA-256 hash. The browser sends the token in an Authorization header, not in API URLs, and omits account cookies. Do not log or commit the link. Only one active link is allowed, replacement revokes the previous link, and there is no automatic expiry. The raw URL is returned only when created; save it then or create a replacement.
+
+The shared page returns only current assignments with task descriptions, company, due date, status, priority, ID and version. It exposes no comments, files, activity, creator, or checklist. It accepts only status and priority changes. Assignee ownership and link validity are checked again inside the optimistic SQL mutation, so a concurrent reassignment or revocation prevents saving. Updates are attributed to **Shared link · Ms. Tay**, not falsely authenticated as a personal sign-in. Choosing Blocked records a generic follow-up note; the full app can add a specific reason. Completion and reopening use the same reminder and recurrence rules as the main board. Responses are no-store and the app sends noindex/nofollow/noarchive and no-referrer headers. Anyone receiving a forwarded link can view and update this limited list, so send it directly to Ms. Tay.
