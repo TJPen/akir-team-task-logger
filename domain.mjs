@@ -1,4 +1,4 @@
-export const PEOPLE=['Ms. Tay','TJ','Felicia'];
+export const PEOPLE=['Ms. Tay','TJ'];
 export const COMPANIES={akir:'Akir Enterprises',xpress:'Xpress One Labs – Alabama'};
 export const DAY=86400000;
 export function fail(message,status=400){throw Object.assign(new Error(message),{status});}

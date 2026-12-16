@@ -1,10 +1,10 @@
 import {dailyVerse} from './daily-verse.js';
 import {celebrateCompletion,clearCelebration} from './celebration.js';
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const companies={akir:'Akir Enterprises',xpress:'Xpress One Labs – Alabama'},people=['Ms. Tay','TJ','Felicia'];
+const companies={akir:'Akir Enterprises',xpress:'Xpress One Labs – Alabama'},people=['Ms. Tay','TJ'];
 let state={tasks:[],devices:[]},taskView='default',detailGeneration=0,detailed=null,company='all',status='open',special='',editing=null,registration=null,toastTimer,openedDeepLink=false,viewGeneration=0;
-const initials=p=>p==='Ms. Tay'?'MT':p==='TJ'?'TJ':'F';
-const cls=p=>p==='Ms. Tay'?'':p==='TJ'?'tj':'felicia';
+const initials=p=>p==='Ms. Tay'?'MT':p==='TJ'?'TJ':'?';
+const cls=p=>p==='Ms. Tay'?'':p==='TJ'?'tj':'';
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,method='GET',data){const r=await fetch('/api'+path,{method,headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined,credentials:'same-origin'});const b=await r.json();if(!r.ok){if(r.status===401&&path!='/login')showLogin();throw Error(b.error||'Unable to save. Try again.');}return b;}
 function toast(text,completed=false){$('#toast').classList.toggle('completion-toast',completed);$('#toast').textContent=text;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,5000);}

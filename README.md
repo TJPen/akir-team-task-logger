@@ -6,7 +6,7 @@ Live app: https://akir-team-task-logger.designs-dd9.workers.dev
 
 ## Task management
 
-- Company → assignee (Ms. Tay, TJ, Felicia) → due date → task description.
+- Company → assignee (Ms. Tay, TJ) → due date → task description.
 - Edit, complete, reopen, search, and filter tasks. Saved in Cloudflare D1 and shared across devices.
 - Individual passwords, server-enforced account permissions, secure HttpOnly sessions, same-origin mutation checks, and login rate limiting.
 - Installable web app with encrypted Web Push notifications. Each phone uses the signed-in account and explicitly allows notifications.
@@ -23,7 +23,7 @@ Live app: https://akir-team-task-logger.designs-dd9.workers.dev
 
 Repeat for each person/device. Browser permission, network connection, device notification settings, and the push service affect delivery. “Push service accepted” is not proof that the person saw the notification. A phone delivery test is required after setup.
 
-TJ is the administrator and can manage all tasks in both companies. Ms. Tay and Felicia can access tasks assigned to them **or created by them**. Their default view shows assignments to them; **Assigned by me** shows tasks they created, including tasks assigned to someone else. Creator identity is immutable and is determined from the authenticated session. Older tasks have an unknown creator rather than an invented attribution. Task details, comments, checklists, activity and file downloads enforce the same access rules server-side. After reassignment, a former assignee loses access unless they are the creator or TJ.
+TJ is the administrator and can manage all tasks in both companies. Ms. Tay can access tasks assigned to her **or created by her**. Her default view shows her assignments. **Assigned by me** shows tasks she created, including tasks assigned to someone else. Creator identity is immutable and is determined from the authenticated session. Older tasks have an unknown creator rather than an invented attribution. Task details, comments, checklists, activity and file downloads enforce the same access rules server-side. After reassignment, a former assignee loses access unless they are the creator or TJ.
 
 Phone subscriptions can only be registered or tested for the signed-in person. Sign-out ends the session and disconnects that browser’s phone notifications. Sign in and enable notifications again to reconnect.
 
@@ -74,7 +74,6 @@ Required bindings:
 | `VAPID_PRIVATE` | Secret | JSON Web Key for its private key |
 | `TJ_PASSWORD` | Secret | TJ administrator password |
 | `MSTAY_PASSWORD` | Secret | Ms. Tay password |
-| `FELICIA_PASSWORD` | Secret | Felicia password |
 | `LOGIN_PEPPER` | Secret | Random secret for login rate-limit keys |
 
 Credentials are **not** stored in this repository. Preserve secrets on redeploy. Rotating VAPID keys requires re-enabling notifications on every device. To rotate an individual password, change that person’s Cloudflare secret and delete their `sessions` rows to revoke prior sessions. Do not commit passwords, push subscription endpoints, exports of live task data, or Cloudflare credentials.
@@ -117,3 +116,7 @@ Apply `migrations/005_task_share_links.sql` once, build, and upload all six runt
 TJ can create, replace, or revoke a shared link for Ms. Tay using **Share Ms. Tay’s tasks** on the main board. It requires no account password; possession of the link grants access. The URL fragment contains 32 cryptographically random bytes; D1 stores only the SHA-256 hash. The browser sends the token in an Authorization header, not in API URLs, and omits account cookies. Do not log or commit the link. Only one active link is allowed, replacement revokes the previous link, and there is no automatic expiry. The raw URL is returned only when created; save it then or create a replacement.
 
 The shared page returns only current assignments with task descriptions, company, due date, status, priority, ID and version. It exposes no comments, files, activity, creator, or checklist. It accepts only status and priority changes. Assignee ownership and link validity are checked again inside the optimistic SQL mutation, so a concurrent reassignment or revocation prevents saving. Updates are attributed to **Shared link · Ms. Tay**, not falsely authenticated as a personal sign-in. Choosing Blocked records a generic follow-up note; the full app can add a specific reason. Completion and reopening use the same reminder and recurrence rules as the main board. Responses are no-store and the app sends noindex/nofollow/noarchive and no-referrer headers. Anyone receiving a forwarded link can view and update this limited list, so send it directly to Ms. Tay.
+
+### Upgrade from 2.2.0
+
+Deploy the rebuilt Worker, apply `migrations/006_retire_member.sql` to the existing D1 database, then remove the retired account’s password binding. Only active members can authenticate, receive reminders or be assigned tasks. The migration preserves tasks, files and activity history.

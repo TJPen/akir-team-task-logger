@@ -1,7 +1,7 @@
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS tasks (
  id TEXT PRIMARY KEY, company TEXT NOT NULL CHECK(company IN ('akir','xpress')),
- assignee TEXT NOT NULL CHECK(assignee IN ('Ms. Tay','TJ','Felicia')),
+ assignee TEXT NOT NULL CHECK(assignee IN ('Ms. Tay','TJ')),
  due_date TEXT NOT NULL, description TEXT NOT NULL,
  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','done')),
  version INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL

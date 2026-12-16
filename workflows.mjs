@@ -53,7 +53,7 @@ export async function deleteTask(env,id,b,user,now){
 }
 export async function processRecurrences(env,jobStatements,now=Date.now()){
  const today=centralDate(now);
- const {results:series}=await env.DB.prepare("SELECT s.* FROM recurring_series s JOIN tasks t ON t.id=s.current_task_id WHERE s.active=1 AND t.deleted_at IS NULL AND (t.status='done' OR t.due_date<?) ORDER BY s.next_due_date LIMIT 1").bind(today).all();
+ const {results:series}=await env.DB.prepare("SELECT s.* FROM recurring_series s JOIN tasks t ON t.id=s.current_task_id WHERE s.active=1 AND t.deleted_at IS NULL AND (t.status='done' OR t.due_date<?) AND t.assignee IN (SELECT value FROM json_each(?2)) AND json_extract(s.template,'$.assignee') IN (SELECT value FROM json_each(?2)) ORDER BY s.next_due_date LIMIT 1").bind(today,JSON.stringify(PEOPLE)).all();
  for(const s of series){
  const tpl=JSON.parse(s.template),mutation=uid(),t={...tpl,id:uid(),series_id:s.id,occurrence_date:s.next_due_date,due_date:s.next_due_date,version:1,status:'open',progress:'not_started',mutation_id:mutation};
  const condition="(SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL)<2000 AND EXISTS(SELECT 1 FROM recurring_series s JOIN tasks t ON t.id=s.current_task_id WHERE s.id=? AND s.revision=? AND s.active=1 AND t.deleted_at IS NULL AND (t.status='done' OR t.due_date<?))";

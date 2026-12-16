@@ -30,7 +30,7 @@ export async function processJobs(env,now=Date.now(),limit=2){
  for(const job of jobs){
  const claim=await env.DB.prepare("UPDATE jobs SET lease_until=?,attempts=attempts+1 WHERE id=? AND state='pending' AND lease_until<?").bind(now+120000,job.id,now).run();if(!claim.meta.changes)continue;
  const t=await env.DB.prepare('SELECT * FROM tasks WHERE id=? AND deleted_at IS NULL').bind(job.task_id).first();
- if(!t||t.status!=='open'||t.version!==job.version){await env.DB.prepare("UPDATE jobs SET state='cancelled' WHERE id=?").bind(job.id).run();continue;}
+ if(!t||!PEOPLE.includes(t.assignee)||t.status!=='open'||t.version!==job.version){await env.DB.prepare("UPDATE jobs SET state='cancelled' WHERE id=?").bind(job.id).run();continue;}
  const {results:subs}=await env.DB.prepare('SELECT * FROM subscriptions WHERE person=? AND verified=1 LIMIT 10').bind(t.assignee).all();
  const {results:delivered}=await env.DB.prepare('SELECT subscription_id FROM deliveries WHERE job_id=?').bind(job.id).all();
  const remaining=subs.filter(s=>!delivered.some(d=>d.subscription_id===s.id));
@@ -58,7 +58,7 @@ async function route(req,env,ctx){
  const bucket=Math.floor(now/900000),ip=req.headers.get('cf-connecting-ip')||'unknown';const id=await hmac(`${ip}:${bucket}`,env.LOGIN_PEPPER);
  const lim=await env.DB.prepare('INSERT INTO login_limits(id,count,expires_at) VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1 RETURNING count').bind(id,(bucket+1)*900000).first();
  if(lim.count>10)return json({error:'Too many attempts. Please try again in 15 minutes.'},429,{'Retry-After':'900'});
- const accounts=[['TJ',env.TJ_PASSWORD],['Ms. Tay',env.MSTAY_PASSWORD],['Felicia',env.FELICIA_PASSWORD]];
+ const accounts=[['TJ',env.TJ_PASSWORD],['Ms. Tay',env.MSTAY_PASSWORD]];
  const matches=await Promise.all(accounts.map(([,password])=>passwordMatches(b.password,password)));
  const account=accounts.find((_,i)=>matches[i]);if(!account)fail('That password does not match. Try again.',401);
  const person=account[0];
@@ -81,7 +81,7 @@ async function route(req,env,ctx){
  (SELECT COUNT(*) FROM attachments a WHERE a.task_id=t.id) attachment_count,
  (SELECT cadence FROM recurring_series s WHERE s.id=t.series_id AND s.active=1) recurrence
  FROM tasks t WHERE t.deleted_at IS NULL AND (${where}) ORDER BY status,CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,due_date,created_at DESC LIMIT 2000`).bind(user.name),env.DB.prepare('SELECT person,COUNT(*) AS count FROM subscriptions WHERE verified=1 GROUP BY person'),env.DB.prepare('SELECT digest_enabled FROM user_preferences WHERE person=?').bind(user.name)]);
- return json({user,tasks:tasks.results,devices:devices.results,preferences:{digest_enabled:preferences.results[0]?.digest_enabled!==0},today:centralDate(now),vapid:env.VAPID_PUBLIC,view});
+ return json({user,tasks:tasks.results,devices:devices.results.filter(d=>PEOPLE.includes(d.person)),preferences:{digest_enabled:preferences.results[0]?.digest_enabled!==0},today:centralDate(now),vapid:env.VAPID_PUBLIC,view});
  }
  const workflowResponse=await workflowRoute(req,env,ctx,user,{body,jobStatements,processJobs},now);
  if(workflowResponse)return workflowResponse;
