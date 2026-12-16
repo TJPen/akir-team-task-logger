@@ -336,3 +336,19 @@ test('retired credentials and sessions cannot access tasks or receive assignment
  for(const path of ['/','/app.js'])assert.doesNotMatch(await (await f.request(path)).text(),/felicia/i);
  f.db.close();
 });
+
+test('moving between tasks and reminders preserves ownership and sends no new assignment',async()=>{
+ const f=await fixture();await f.login();
+ const {id}=await (await f.request('/api/tasks','POST',{...sample(),assignee:'Ms. Tay'})).json();await f.drain();
+ const count=()=>f.db.prepare("SELECT COUNT(*) n FROM jobs WHERE task_id=? AND kind='assigned'").get(id).n;
+ const before=count();
+ assert.equal((await f.request('/api/tasks/'+id,'PATCH',{version:1,category:'reminder'})).status,200);
+ await f.drain();
+ assert.equal(count(),before);
+ await f.login('Ms. Tay');
+ const [item]=(await (await f.request('/api/state')).json()).tasks;
+ assert.equal(item.id,id);assert.equal(item.category,'reminder');assert.equal(item.assignee,'Ms. Tay');
+ assert.equal((await f.request('/api/tasks/'+id,'PATCH',{version:2,category:'other'})).status,400);
+ assert.equal((await f.request('/api/tasks/'+id,'PATCH',{version:2,category:'task',assignee:'Felicia'})).status,400);
+ f.db.close();
+});

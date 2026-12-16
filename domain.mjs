@@ -1,5 +1,6 @@
 export const PEOPLE=['Ms. Tay','TJ'];
 export const COMPANIES={akir:'Akir Enterprises',xpress:'Xpress One Labs – Alabama'};
+export const CATEGORIES={task:'Task',reminder:'Reminder for Ms. Tay'};
 export const DAY=86400000;
 export function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 export function centralDate(time=Date.now()){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(time);}
@@ -9,6 +10,11 @@ export function validateTask(b){
  if(typeof b.description!=='string'||!b.description.trim()||b.description.trim().length>2000)fail('Enter a task description of 1–2,000 characters.');
  if(typeof b.due_date!=='string'||!/^20\d\d-\d{2}-\d{2}$/.test(b.due_date)||!Number.isFinite(Date.parse(b.due_date+'T12:00:00Z'))||new Date(b.due_date+'T12:00:00Z').toISOString().slice(0,10)!==b.due_date)fail('Choose a valid due date.');
  return {company:b.company,assignee:b.assignee,due_date:b.due_date,description:b.description.trim()};
+}
+export function validateCategory(b,old={}){
+ const category=b.category??old.category??'task';
+ if(!Object.hasOwn(CATEGORIES,category))fail('Choose a valid board category.');
+ return category;
 }
 export function nextDate(date,cadence,anchor=Number(date.slice(8))){
  const d=new Date(date+'T12:00:00Z');

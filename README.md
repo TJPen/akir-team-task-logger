@@ -119,4 +119,4 @@ The shared page returns only current assignments with task descriptions, company
 
 ### Upgrade from 2.2.0
 
-Deploy the rebuilt Worker, apply `migrations/006_retire_member.sql` to the existing D1 database, then remove the retired account’s password binding. Only active members can authenticate, receive reminders or be assigned tasks. The migration preserves tasks, files and activity history.
+The two tabs separate tasks and follow-up reminders. For older databases missing the `tasks.category` column, apply `migrations/007_board_category.sql` once before deploying. Skip this step on databases that already have the column. Deploy the rebuilt Worker, apply `migrations/006_retire_member.sql` to the existing D1 database, then remove the retired account’s password binding. Only active members can authenticate, receive reminders or be assigned tasks. The migration preserves tasks, files and activity history.
