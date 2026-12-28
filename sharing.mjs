@@ -27,7 +27,7 @@ export async function sharedRoute(req,env,ctx,helpers,now){
  const id=await shareHash(token),link=await env.DB.prepare('SELECT id,person FROM task_share_links WHERE id=? AND revoked_at IS NULL').bind(id).first();
  if(!link)fail('This link is unavailable. Ask TJ for a new link.',401);
  if(path==='/api/shared-tasks'&&req.method==='GET'){
-  const {results:tasks}=await env.DB.prepare("SELECT id,company,description,due_date,status,progress,priority,version,tay_notes FROM tasks WHERE assignee=? AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM task_share_links WHERE id=? AND revoked_at IS NULL) ORDER BY status,CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,due_date,created_at DESC LIMIT 2000").bind(link.person,id).all();
+  const {results:tasks}=await env.DB.prepare("SELECT id,company,category,description,due_date,status,progress,priority,version,tay_notes FROM tasks WHERE assignee=? AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM task_share_links WHERE id=? AND revoked_at IS NULL) ORDER BY status,CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,due_date,created_at DESC LIMIT 2000").bind(link.person,id).all();
   return Response.json({person:link.person,today:centralDate(now),tasks});
  }
  const match=path.match(/^\/api\/shared-tasks\/([\w-]+)$/);

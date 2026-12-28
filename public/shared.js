@@ -11,7 +11,7 @@ function unavailable(message){for(const d of drafts.values())clearTimeout(d.time
 const drafts=new Map();
 let requestId=0;
 function noteBox(t){
- const draft=drafts.get(t.id),value=draft?.text??t.tay_notes;
+ const draft=drafts.get(t.id),value=draft?.text??t.tay_notes??'';
  return `<div class="notes" data-note="${t.id}">
  <div class="notes-head"><label for="note-${t.id}">Notes</label><span class="note-state" role="status">${draft?'Unsaved':value?'Saved':''}</span></div>
  <textarea id="note-${t.id}" rows="1" maxlength="2000" aria-label="Notes for ${escape(t.description)}" placeholder="Add a progress update…">${escape(value)}</textarea>
@@ -36,7 +36,7 @@ async function saveNote(id,confirm=false){
  const d=drafts.get(id),task=data?.tasks.find(t=>t.id===id);
  if(!d||!task)return true;
  clearTimeout(d.timer);
- if(d.pending){await d.pending;return !drafts.has(id);}
+ if(d.pending){try{await d.pending;}catch{return false;}return !drafts.has(id);}
  if(d.conflict&&!confirm)return false;
  if(confirm){d.conflict=false;d.previous=task.tay_notes;}
  if(d.text===task.tay_notes){drafts.delete(id);paintNote(id,'Saved');return true;}
@@ -45,7 +45,10 @@ async function saveNote(id,confirm=false){
  paintNote(id,'Saving…');
  try{
   await d.pending;
-  task.tay_notes=value;d.previous=value;d.pending=null;
+  task.tay_notes=value;
+  const current=data?.tasks.find(t=>t.id===id);
+  if(current)current.tay_notes=value;
+  d.previous=value;d.pending=null;
   if(d.text!==value)return saveNote(id);
   drafts.delete(id);paintNote(id,'Saved');return true;
  }catch(error){
@@ -103,11 +106,11 @@ function render(){
  const overdue=t.status==='open'&&t.due_date<data.today;
  const due=t.due_date===data.today?'Today':new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(t.due_date+'T12:00:00Z'));
  const select=(field,label,options)=>`<label class="field">${label}<select data-field="${field}" data-id="${t.id}" class="${field}-${t[field]}" aria-label="${label}: ${escape(t.description)}">${options.map(([value,name])=>`<option value="${value}" ${t[field]===value?'selected':''}>${name}</option>`).join('')}</select></label>`;
- return `<article class="task ${overdue?'overdue':''} ${t.status==='done'?'done':''}"><div class="task-copy"><h2>${escape(t.description)}</h2><div class="meta"><span class="company ${t.company}">${companies[t.company]}</span><span class="due">${overdue?'Overdue · ':'Due '}${due}</span></div></div>${select('progress','Status',[['not_started','Not started'],['in_progress','In progress'],['blocked','Blocked'],['completed','Completed']])}${select('priority','Priority',[['normal','Normal'],['high','High'],['urgent','Urgent']])}${noteBox(t)}</article>`;
+ return `<article class="task ${overdue?'overdue':''} ${t.status==='done'?'done':''}"><div class="task-copy"><h2>${escape(t.description)}</h2><div class="meta">${t.category==='reminder'?'<span class="category">Reminder for Ms. Tay</span>':''}<span class="company ${t.company}">${companies[t.company]}</span><span class="due">${overdue?'Overdue · ':'Due '}${due}</span></div></div>${select('progress','Status',[['not_started','Not started'],['in_progress','In progress'],['blocked','Blocked'],['completed','Completed']])}${select('priority','Priority',[['normal','Normal'],['high','High'],['urgent','Urgent']])}${noteBox(t)}</article>`;
  }).join('');
  document.querySelectorAll('.notes textarea').forEach(input=>{
   const id=input.closest('.notes').dataset.note;
-  input.value=drafts.get(id)?.text??data.tasks.find(t=>t.id===id).tay_notes;
+  input.value=drafts.get(id)?.text??data.tasks.find(t=>t.id===id).tay_notes??'';
   sizeNote(input);
   if(drafts.has(id))paintNote(id,drafts.get(id).pending?'Saving…':'Unsaved');
  });

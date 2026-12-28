@@ -267,7 +267,7 @@ test('shared links expose only the assignee task projection and never grant full
  const {url}=await created.json(),token=new URL(url).hash.slice(1),headers={authorization:'Bearer '+token,cookie:''};
  assert.match(token,/^[A-Za-z0-9_-]{43}$/);assert.notEqual(f.db.prepare('SELECT id FROM task_share_links').get().id,token);
  const response=await f.request('/api/shared-tasks','GET',null,{headers}),list=await response.json();assert.equal(response.status,200);assert.equal(list.tasks.length,1);assert.equal(list.tasks[0].id,tay);
- assert.deepEqual(Object.keys(list.tasks[0]).sort(),['id','company','description','due_date','status','progress','priority','version','tay_notes'].sort());
+ assert.deepEqual(Object.keys(list.tasks[0]).sort(),['id','company','category','description','due_date','status','progress','priority','version','tay_notes'].sort());
  assert.equal(response.headers.get('cache-control'),'no-store');assert.match(response.headers.get('x-robots-tag'),/noindex/);
  assert.equal((await f.request('/api/state','GET',null,{headers})).status,401);
  assert.equal((await f.request('/api/tasks/'+tay,'GET',null,{headers})).status,401);
