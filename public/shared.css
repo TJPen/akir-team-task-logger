@@ -3,3 +3,14 @@
 .completion-celebration{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:90;contain:strict}.confetti-piece{position:absolute;left:var(--origin-x);top:var(--origin-y);pointer-events:none;opacity:0;animation:confetti-fan var(--duration) var(--delay) cubic-bezier(.15,.6,.35,1) both}@keyframes confetti-fan{0%{opacity:0;transform:translate(-50%,-50%) rotate(0)}10%{opacity:1}42%{opacity:1;transform:translate(var(--apex-x),var(--apex-y)) rotate(var(--spin))}75%{opacity:.85}100%{opacity:0;transform:translate(var(--dx),var(--fall-y)) rotate(calc(var(--spin) * 1.7))}}
 @media(max-width:700px){main{margin:0;padding:22px 14px;min-height:100svh;border-radius:0}header{gap:10px}.brand{font-size:11px;letter-spacing:1.4px}.brand img{width:42px;height:42px}.private-label{font-size:12px;max-width:92px;text-align:right}.welcome{margin:28px 2px 24px}.welcome p{font-size:16px}.progress-summary{padding:20px 18px}.toolbar{padding:16px;flex-wrap:wrap;gap:12px}.tabs{width:100%}.tabs button{flex:1;padding:10px 12px}.search{flex-basis:100%;max-width:none}.task{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:22px 18px;gap:18px 14px}.task-copy{grid-column:1/-1}.task h2{font-size:19px}.field select{font-size:16px}footer{padding:12px 18px}.footnote{font-size:12px}#notice{bottom:16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.completion-celebration{display:none!important}}
+
+.notes{grid-column:1/-1;min-width:0;display:grid;gap:6px}
+.notes-head{display:flex;align-items:center;gap:12px;justify-content:space-between;color:#43513e;font-size:14px;font-weight:700}
+.notes textarea{width:100%;display:block;border-radius:12px;border:1px solid #bac7b2;background:#ffffffdb;padding:11px 14px;font:inherit;font-size:16px;color:#20291e;line-height:1.45;resize:vertical;min-height:48px;max-height:310px;overflow:auto}
+.notes textarea:focus{outline:2px solid #688747;outline-offset:1px;min-height:92px}
+.notes textarea::placeholder{color:#687763}
+.note-state{font-size:14px;color:#47632e}
+.notes button{min-height:44px;background:#253222;color:white;border:0;border-radius:12px;padding:9px 16px;font:inherit;font-weight:650}
+.note-buttons{display:flex;flex-wrap:wrap;gap:10px}
+.notes .discard{background:#e6ecdf;color:#253222}
+.note-conflict{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;color:#7c321a}

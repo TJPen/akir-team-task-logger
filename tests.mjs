@@ -267,7 +267,7 @@ test('shared links expose only the assignee task projection and never grant full
  const {url}=await created.json(),token=new URL(url).hash.slice(1),headers={authorization:'Bearer '+token,cookie:''};
  assert.match(token,/^[A-Za-z0-9_-]{43}$/);assert.notEqual(f.db.prepare('SELECT id FROM task_share_links').get().id,token);
  const response=await f.request('/api/shared-tasks','GET',null,{headers}),list=await response.json();assert.equal(response.status,200);assert.equal(list.tasks.length,1);assert.equal(list.tasks[0].id,tay);
- assert.deepEqual(Object.keys(list.tasks[0]).sort(),['id','company','description','due_date','status','progress','priority','version'].sort());
+ assert.deepEqual(Object.keys(list.tasks[0]).sort(),['id','company','description','due_date','status','progress','priority','version','tay_notes'].sort());
  assert.equal(response.headers.get('cache-control'),'no-store');assert.match(response.headers.get('x-robots-tag'),/noindex/);
  assert.equal((await f.request('/api/state','GET',null,{headers})).status,401);
  assert.equal((await f.request('/api/tasks/'+tay,'GET',null,{headers})).status,401);
@@ -278,7 +278,7 @@ test('shared links expose only the assignee task projection and never grant full
  assert.equal((await (await f.request('/api/shared-tasks','GET',null,{headers})).json()).tasks.length,1);
  const shell=await f.request('/shared.html');assert.equal(shell.headers.get('cache-control'),'no-store');assert(!(await shell.text()).includes(token));f.db.close();
 });
-test('shared dropdown updates preserve reminders and history while rejecting every other mutation',async()=>{
+test('shared dropdown updates preserve reminders and history while rejecting unrelated mutations',async()=>{
  const f=await fixture();await f.login();const {id}=await (await f.request('/api/tasks','POST',{...sample(),assignee:'Ms. Tay'})).json();await f.drain();
  const {id:other}=await (await f.request('/api/tasks','POST',sample())).json();await f.drain();
  const {url}=await (await f.request('/api/share-links','POST',{})).json(),headers={authorization:'Bearer '+new URL(url).hash.slice(1),cookie:''};
@@ -351,4 +351,44 @@ test('moving between tasks and reminders preserves ownership and sends no new as
  assert.equal((await f.request('/api/tasks/'+id,'PATCH',{version:2,category:'other'})).status,400);
  assert.equal((await f.request('/api/tasks/'+id,'PATCH',{version:2,category:'task',assignee:'Felicia'})).status,400);
  f.db.close();
+});
+
+test('shared progress notes persist independently of reminder jobs and task edits',async()=>{
+ const f=await fixture();await f.login();
+ const add=async assignee=>(await (await f.request('/api/tasks','POST',{...sample(),assignee,priority:'high',progress:'in_progress'})).json()).id;
+ const id=await add('Ms. Tay'),other=await add('TJ');await f.drain();
+ const {url}=await (await f.request('/api/share-links','POST',{})).json();
+ const headers={cookie:'',authorization:'Bearer '+new URL(url).hash.slice(1)};
+ const note='Called today.\nWaiting for <reply> & confirmation.';
+ const save=(extra={},task=id)=>f.request('/api/shared-tasks/'+task,'PATCH',{version:1,previous:'',tay_notes:note,...extra},{headers});
+ const shared=async()=> (await (await f.request('/api/shared-tasks','GET',null,{headers})).json()).tasks;
+ const jobs=()=>f.db.prepare('SELECT * FROM jobs ORDER BY id').all(),prior=jobs();
+ assert.equal((await shared())[0].tay_notes,'');
+ for(const invalid of [{tay_notes:5},{tay_notes:'a'.repeat(2001)},{tay_notes:'a\0b'},{priority:'urgent'},{assignee:'TJ'},{previous:42},{progress:'completed'}])assert.equal((await save(invalid)).status,400);
+ assert.equal((await save({},other)).status,409);
+ assert.equal((await save()).status,200);
+ assert.equal((await save({tay_notes:'stale'})).status,409);
+ const board=(await (await f.request('/api/state')).json()).tasks;
+ const row=board.find(t=>t.id===id);
+ assert.deepEqual([row.tay_notes,row.version,row.progress,row.priority],[note,1,'in_progress','high']);
+ assert.equal(board.find(t=>t.id===other).tay_notes,'');
+ assert.equal((await shared())[0].tay_notes,note);
+ assert.equal((await (await f.request('/api/tasks/'+id)).json()).task.tay_notes,note);
+ assert.deepEqual(jobs(),prior);
+ await f.request('/api/shared-tasks/'+id,'PATCH',{version:1,progress:'completed'},{headers});await f.drain();
+ assert.equal((await shared())[0].tay_notes,note);
+ assert.equal((await save({previous:note,tay_notes:''})).status,409);
+ assert.equal((await save({version:2,previous:note,tay_notes:''})).status,200);
+ assert.equal((await shared())[0].tay_notes,'');
+ await f.request('/api/tasks/'+id,'PATCH',{version:2,assignee:'TJ'});await f.drain();
+ assert.equal((await save({version:3})).status,409);
+ await f.request('/api/share-links','DELETE',{});
+ assert.equal((await save()).status,401);f.db.close();
+});
+
+test('notes upgrade keeps the original tasks and other fields intact',async()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec("CREATE TABLE tasks(id TEXT,priority TEXT,progress TEXT);INSERT INTO tasks VALUES('a','urgent','blocked');");
+ db.exec(await readFile(new URL('./migrations/008_tay_notes.sql',import.meta.url),'utf8'));
+ assert.deepEqual({...db.prepare('SELECT * FROM tasks').get()},{id:'a',priority:'urgent',progress:'blocked',tay_notes:''});db.close();
 });

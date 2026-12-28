@@ -1,0 +1,1 @@
+ALTER TABLE tasks ADD COLUMN tay_notes TEXT NOT NULL DEFAULT '';
